@@ -9,6 +9,13 @@
 </head>
 <body>
   <main>
+    <button id="debug-toggle" class="debug-toggle" type="button" aria-label="Open game settings" aria-expanded="false" aria-controls="debug-panel">☰</button>
+    <aside id="debug-panel" class="debug-panel" aria-label="Game settings" hidden>
+      <div class="debug-header"><div><h1>Game settings</h1><p>Changes apply immediately.</p></div><button id="debug-close" class="debug-close" type="button" aria-label="Close game settings">×</button></div>
+      <label class="debug-opacity" for="debug-opacity">Panel opacity <output id="debug-opacity-value">20%</output></label>
+      <input id="debug-opacity" class="debug-opacity-slider" type="range" min="20" max="100" value="20" step="1">
+      <div id="debug-content"></div>
+    </aside>
     <canvas id="palette" aria-label="A small dark red rectangle in a colorful scene."></canvas>
     <div class="controls" aria-label="Movement controls">
       <button type="button" class="tall" data-move="left" aria-label="Move left">←</button>
