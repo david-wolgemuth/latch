@@ -36,3 +36,6 @@ button.tall { grid-row: span 2; }
 .debug-slider { width: min(155px, 42vw); display: flex; align-items: center; gap: 6px; }
 .debug-slider input[type="range"] { width: 100%; min-width: 0; min-height: 32px; padding: 0; border: 0; background: transparent; accent-color: #874356; }
 .debug-slider output { min-width: 2.7em; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+
+.preset-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0 12px; font-weight: 600; }
+.preset-button { min-height: 34px; padding: 4px 12px; border-radius: 7px; font: 500 13px system-ui, sans-serif; }

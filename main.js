@@ -2,6 +2,8 @@ const canvas = document.querySelector('#palette');
 const display = canvas.getContext('2d');
 const scene = document.createElement('canvas');
 const context = scene.getContext('2d');
+const nearScene = document.createElement('canvas');
+const nearContext = nearScene.getContext('2d');
 const position = { x: 0.25, y: 0 };
 // Editable settings are shared by rendering, physics, and the settings panel.
 const settings = {
@@ -12,9 +14,18 @@ const settings = {
   secondWidth: 8, secondHeight: 2, platformGap: 5, clearance: 2,
   riseSpeed: 2, rulerInterval: 1, rulerMajorEvery: 5,
   cameraMode: 'centered', cameraEase: 12, groundLevel: 0.94,
-  curvePower: 11.5, curveWidth: 1, curveDepth: 1, compression: 8, compressionPower: 8,
+  projectionMode: 'pivot', pivotX: 0.45, pivotY: -1.45, pivotReach: 1.6, curvePower: 8.5, curveWidth: 1.05, curveDepth: 1, compression: 10, compressionPower: 10, nearField: 0,
   skyColor: '#F6E7D8', groundColor: '#F68989',
   objectColor: '#C65D7B', playerColor: '#874356',
+};
+// Values visible in David's reference screenshot. Other settings are retained.
+const screenshotPreset = {
+  startingSpeed: 0.1, acceleration: 0.2, pivotRetention: 0.9,
+  gravity: 6.41, tapJump: 1.5, holdJump: 3.7, playerWidth: 1,
+  cameraMode: 'centered', cameraEase: 12, groundLevel: 0.94,
+  projectionMode: 'pivot', pivotX: 0.45, pivotY: -1.45, pivotReach: 1.6,
+  curvePower: 8.5, curveWidth: 1.05, curveDepth: 1, compression: 10,
+  compressionPower: 10, nearField: 0,
 };
 let cameraX = 0;
 let facingDirection = 0;
@@ -42,17 +53,10 @@ function render() {
   if (canvas.width !== displayWidth) canvas.width = displayWidth;
   if (canvas.height !== displayHeight) canvas.height = displayHeight;
   const sceneRadius = Math.ceil(1 + (1 + settings.compression) * (settings.cameraMode === 'centered' ? 0.5 : 0.9));
-  // Bound the offscreen bitmap as the visible world gets wider; reallocating
-  // an enormous high-DPI canvas every frame causes mobile devices to stall.
   const sceneScaleX = Math.min(scale, 6144 / (width * (sceneRadius * 2 + 1)));
   const sceneScaleY = Math.min(scale, 2);
-  const sceneWidth = Math.round(width * (sceneRadius * 2 + 1) * sceneScaleX);
-  const sceneHeight = Math.round(height * sceneScaleY);
-  if (scene.width !== sceneWidth) scene.width = sceneWidth;
-  if (scene.height !== sceneHeight) scene.height = sceneHeight;
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.clearRect(0, 0, scene.width, scene.height);
-  context.setTransform(sceneScaleX, 0, 0, sceneScaleY, width * sceneRadius * sceneScaleX, 0);
+  const nearRadius = 1;
+  const nearScaleX = Math.min(scale, 6144 / (width * 3));
   const ground = height * settings.groundLevel;
   const unit = Math.min(width * settings.unitWidth, height * settings.unitHeight);
   if (settings.cameraMode === 'centered') {
@@ -61,11 +65,21 @@ function render() {
     if (position.x - cameraX < 0.1) cameraX = position.x - 0.1;
     if (position.x - cameraX > 0.9) cameraX = position.x - 0.9;
   }
+  // Draw a bounded wide image and, when needed, a sharper image around the
+  // player. Both use the same world coordinates and collision geometry.
+  function paintScene(context, target, radius, horizontalScale) {
+    const sceneWidth = Math.round(width * (radius * 2 + 1) * horizontalScale);
+    const sceneHeight = Math.round(height * sceneScaleY);
+    if (target.width !== sceneWidth) target.width = sceneWidth;
+    if (target.height !== sceneHeight) target.height = sceneHeight;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, target.width, target.height);
+    context.setTransform(horizontalScale, 0, 0, sceneScaleY, width * radius * horizontalScale, 0);
   // Anchor the ruler in world space so its marks move with the terrain.
   const worldLeft = cameraX * width;
   const tickUnit = unit * settings.rulerInterval;
-  const firstTick = Math.floor((worldLeft - width * sceneRadius) / tickUnit);
-  const lastTick = Math.ceil((worldLeft + width * (sceneRadius + 1)) / tickUnit);
+  const firstTick = Math.floor((worldLeft - width * radius) / tickUnit);
+  const lastTick = Math.ceil((worldLeft + width * (radius + 1)) / tickUnit);
   context.fillStyle = settings.playerColor;
   for (let tick = firstTick; tick <= lastTick; tick++) {
     const x = Math.round(tick * tickUnit - worldLeft);
@@ -132,6 +146,11 @@ function render() {
   const buttonHeight = buttonPressed ? Math.max(1, unit * 0.04) : unit * settings.buttonHeight;
   context.fillRect(width * (0.75 - cameraX), ground - buttonHeight, unit * settings.buttonWidth, buttonHeight);
 
+  }
+  paintScene(context, scene, sceneRadius, sceneScaleX);
+  const useNearScene = nearScaleX > sceneScaleX * 1.05;
+  if (useNearScene) paintScene(nearContext, nearScene, nearRadius, nearScaleX);
+
   // Bend the view around the player and compress distant horizontal space.
   // The scene and all collision calculations remain in world coordinates.
   display.setTransform(scale, 0, 0, scale, 0, 0);
@@ -144,7 +163,9 @@ function render() {
     const normalized = distance / Math.max(focalX, width - focalX);
     const compression = settings.compression;
     const power = settings.compressionPower * settings.curvePower / 4;
-    return focalX + distance * (1 + compression * Math.abs(normalized) ** power);
+    const edgeDistance = Math.abs(normalized);
+    const beyondNearField = Math.max(0, (edgeDistance - settings.nearField) / (1 - settings.nearField));
+    return focalX + distance * (1 + compression * beyondNearField ** power);
   };
   const curveRadiusX = width / 2 * settings.curveWidth;
   const curveHeight = ground * settings.curveDepth;
@@ -152,6 +173,11 @@ function render() {
   // Adjacent normals intersect at the local radius of curvature. Limit the
   // visible height before that point so tall objects cannot fold over.
   const maxWorldHeight = unit * (Math.max(settings.firstHeight, settings.clearance + settings.secondHeight) + settings.playerHeight + Math.max(settings.tapJump, settings.holdJump));
+  // Keep the pivot above the entire visible ground and farther away than the
+  // tallest object so rays cannot cross before they reach their common point.
+  const pivotX = width * settings.pivotX;
+  const pivotY = Math.min(height * settings.pivotY, surfaceY(0) - 1, surfaceY(width) - 1);
+  const pivotDistance = Math.max(maxWorldHeight * 1.2, (ground - pivotY) * settings.pivotReach);
   // Fill the curved ground independently so transparent, rotated scene strips
   // can lean out from its surface without exposing seams in the background.
   display.fillStyle = settings.groundColor;
@@ -180,11 +206,29 @@ function render() {
     const angle = Math.atan(slope);
     display.save();
     display.translate(screenX, surfaceY(screenX));
-    display.rotate(angle);
-    display.scale(1, normalScale);
-    display.drawImage(scene,
-      (sourceLeft + width * sceneRadius) * sceneScaleX, 0, (sourceRight - sourceLeft) * sceneScaleX, scene.height,
-      0, -ground, (nextX - screenX) / Math.cos(angle) + 0.5 / scale, height);
+    if (settings.projectionMode === 'normal') {
+      // Original mode: objects lean out perpendicular to the ground.
+      display.rotate(angle);
+      display.scale(1, normalScale);
+    } else if (settings.projectionMode === 'pivot') {
+      // Each vertical slice points toward the same pivot. Every point above
+      // the ground moves along its own ray without crossing neighboring rays.
+      display.transform(1, 0, -(pivotX - screenX) / pivotDistance,
+        (surfaceY(screenX) - pivotY) / pivotDistance, 0, 0);
+    } else {
+      // Unfolded keeps screen x monotonic at every height.
+      display.scale(1, normalScale);
+    }
+    const sliceWidth = settings.projectionMode === 'normal'
+      ? (nextX - screenX) / Math.cos(angle) + 0.5 / scale
+      : nextX - screenX;
+    const nearby = useNearScene && sourceLeft >= -width * nearRadius && sourceRight <= width * (nearRadius + 1);
+    const sourceScene = nearby ? nearScene : scene;
+    const sourceScale = nearby ? nearScaleX : sceneScaleX;
+    const sourceRadius = nearby ? nearRadius : sceneRadius;
+    display.drawImage(sourceScene,
+      (sourceLeft + width * sourceRadius) * sourceScale, 0, (sourceRight - sourceLeft) * sourceScale, sourceScene.height,
+      0, -ground, sliceWidth, height);
     display.restore();
   }
 }
@@ -386,11 +430,16 @@ const settingsSections = [
     ['Camera mode', 'cameraMode', 'select', ['centered', 'look-ahead'], 'Centered follows the player; look-ahead shifts the player away from the direction of travel.'],
     ['Look-ahead easing', 'cameraEase', 'per second', 0, 50, 0.5, 'How quickly the look-ahead camera approaches its target.'],
     ['Ground level', 'groundLevel', 'canvas height', 0.1, 0.98, 0.01, 'Unprojected ground position as a fraction of canvas height.'],
+    ['Curve projection', 'projectionMode', 'select', ['normal', 'unfolded', 'pivot'], 'Perpendicular follows the ground normal; unfolded keeps slices upright; pivot points objects toward a shared adjustable point.'],
+    ['Pivot horizontal position', 'pivotX', 'screen width', 0, 1, 0.05, 'Horizontal position of the common pivot, as a fraction of the screen width. Used in pivot mode.'],
+    ['Pivot vertical position', 'pivotY', 'screen heights', -2, 0, 0.05, 'Vertical position of the pivot relative to the top of the canvas. It stays above the visible ground. Used in pivot mode.'],
+    ['Pivot reach', 'pivotReach', 'fraction', 0.5, 3, 0.05, 'Controls how far above the ground objects converge. Higher values make the perspective shallower. Used in pivot mode.'],
     ['Curve power', 'curvePower', 'power', 1, 12, 0.25, 'Higher values flatten the center of the curved ground.'],
     ['Curve width', 'curveWidth', 'fraction', 0.7, 1.5, 0.05, 'Wider values keep more of the center flat and move the steep sides outward.'],
     ['Curve depth', 'curveDepth', 'fraction', 0.1, 1.5, 0.05, 'Controls how high the sides rise relative to the ground.'] ,
-    ['Perspective compression', 'compression', 'strength', 0, 10, 0.25, 'How much farther into the world the edges can show.'],
-    ['Compression power', 'compressionPower', 'power', 1, 16, 0.5, 'Base strength of edge concentration; effective power also increases with curve power.'],
+    ['Perspective compression', 'compression', 'strength', 0, 50, 0.5, 'How much farther into the world the edges can show.'],
+    ['Near field', 'nearField', 'screen fraction', 0, 0.8, 0.05, 'How much of the view around the player retains its natural scale before edge compression begins.'],
+    ['Compression power', 'compressionPower', 'power', 1, 50, 0.5, 'Base strength of edge concentration; effective power also increases with curve power.'],
     ['Sky', 'skyColor', 'color', 'Background color.'],
     ['Ground', 'groundColor', 'color', 'Ground color.'],
     ['Objects', 'objectColor', 'color', 'Platform and button color.'],
@@ -403,6 +452,8 @@ const debugClose = document.querySelector('#debug-close');
 const debugContent = document.querySelector('#debug-content');
 const opacitySlider = document.querySelector('#debug-opacity');
 const opacityValue = document.querySelector('#debug-opacity-value');
+const presetButton = document.querySelector('#screenshot-preset');
+const settingInputs = new Map();
 opacitySlider.addEventListener('input', () => {
   debugPanel.style.setProperty('--panel-opacity', opacitySlider.value / 100);
   opacityValue.value = `${opacitySlider.value}%`;
@@ -431,7 +482,7 @@ for (const [title, rows] of settingsSections) {
       for (const choice of metadata[0]) {
         const option = document.createElement('option');
         option.value = choice;
-        option.textContent = choice === 'look-ahead' ? 'Look ahead' : 'Centered';
+        option.textContent = ({ 'look-ahead': 'Look ahead', centered: 'Centered', normal: 'Perpendicular', unfolded: 'Unfolded', pivot: 'Pivot' })[choice] || choice;
         input.append(option);
       }
       explanation = metadata[1];
@@ -456,6 +507,7 @@ for (const [title, rows] of settingsSections) {
     input.className = 'debug-input';
     input.id = `setting-${key}`;
     input.value = settings[key];
+    settingInputs.set(key, input);
     let editor = input;
     let valueOutput = null;
     if (input.type === 'range') {
@@ -464,6 +516,7 @@ for (const [title, rows] of settingsSections) {
       valueOutput = document.createElement('output');
       valueOutput.htmlFor = input.id;
       valueOutput.textContent = input.value;
+      input.valueOutput = valueOutput;
       editor.append(input, valueOutput);
     }
     input.addEventListener('input', () => {
@@ -494,6 +547,19 @@ for (const [title, rows] of settingsSections) {
   }
   debugContent.append(section);
 }
+presetButton.addEventListener('click', () => {
+  Object.assign(settings, screenshotPreset);
+  for (const [key, input] of settingInputs) {
+    input.value = settings[key];
+    input.removeAttribute('aria-invalid');
+    if (input.valueOutput) input.valueOutput.textContent = input.value;
+  }
+  opacitySlider.value = 20;
+  opacityValue.value = '20%';
+  debugPanel.style.setProperty('--panel-opacity', 0.2);
+  saveSettings();
+  render();
+});
 function setDebugOpen(open) {
   debugPanel.hidden = !open;
   debugToggle.setAttribute('aria-expanded', String(open));
