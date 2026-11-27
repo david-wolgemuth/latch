@@ -14,7 +14,7 @@ const settings = {
   secondWidth: 8, secondHeight: 2, platformGap: 9, clearance: 2,
   riseSpeed: 2, rulerInterval: 1, rulerMajorEvery: 5,
   cameraMode: 'centered', cameraEase: 12, groundLevel: 0.94,
-  projectionMode: 'pivot', pivotX: 0.45, pivotY: -1.45, pivotReach: 1.6, curvePower: 8.5, curveWidth: 1.05, curveDepth: 1, compression: 10, compressionPower: 10, nearField: 0,
+  projectionMode: 'pivot', pivotX: 0.45, pivotSpeedResponse: 1, pivotY: -1.45, pivotReach: 1.6, curvePower: 8.5, curveWidth: 1.05, curveDepth: 1, compression: 10, compressionPower: 10, nearField: 0,
   skyColor: '#F6E7D8', groundColor: '#F68989',
   objectColor: '#C65D7B', playerColor: '#874356',
 };
@@ -32,6 +32,10 @@ let facingDirection = 0;
 let cameraKeepingPace = false;
 let horizontalDirection = 0;
 let horizontalSpeed = 0;
+// A down press squashes the sprite, then it returns to its configured size.
+let squash = 0;
+const squashRecoverySeconds = 1.2;
+let pivotShift = 0;
 let verticalVelocity = 0;
 let grounded = true;
 let buttonPressed = false;
@@ -267,10 +271,12 @@ function render() {
       }
     }
   }
-  const x = (position.x - cameraX) * width;
-  const bottom = Math.max(settings.playerHeight * unit, Math.min(ground, ground + position.y * height));
+  const spriteWidth = settings.playerWidth + (2 - settings.playerWidth) * squash;
+  const spriteHeight = settings.playerHeight + (1 - settings.playerHeight) * squash;
+  const x = (position.x - cameraX) * width + (settings.playerWidth - spriteWidth) * unit / 2;
+  const bottom = Math.max(spriteHeight * unit, Math.min(ground, ground + position.y * height));
   context.fillStyle = settings.playerColor;
-  context.fillRect(x, bottom - settings.playerHeight * unit, settings.playerWidth * unit, settings.playerHeight * unit);
+  context.fillRect(x, bottom - spriteHeight * unit, spriteWidth * unit, spriteHeight * unit);
   context.fillStyle = settings.objectColor;
   const buttonHeight = buttonPressed ? Math.max(1, unit * 0.04) : unit * settings.buttonHeight;
   context.fillRect(width * (0.25 + settings.groundButtonOffset - cameraX), ground - buttonHeight, unit * settings.buttonWidth, buttonHeight);
@@ -306,7 +312,7 @@ function render() {
   const maxWorldHeight = unit * (tallestPlatform + settings.buttonHeight + settings.playerHeight + Math.max(settings.tapJump, settings.holdJump));
   // Keep the pivot above the entire visible ground and farther away than the
   // tallest object so rays cannot cross before they reach their common point.
-  const pivotX = width * settings.pivotX;
+  const pivotX = width * Math.max(-1, Math.min(2, settings.pivotX + pivotShift));
   const pivotY = Math.min(height * settings.pivotY, surfaceY(0) - 1, surfaceY(width) - 1);
   const pivotDistance = Math.max(maxWorldHeight * 1.2, (ground - pivotY) * settings.pivotReach);
   // Fill the curved ground independently so transparent, rotated scene strips
@@ -380,7 +386,11 @@ function move(event) {
     verticalVelocity = -Math.sqrt(2 * settings.gravity * jumpUnit() * settings.holdJump);
     if (event.type === 'pointerdown') event.target.closest('button').setPointerCapture(event.pointerId);
   }
-  if (direction === 'down' && position.y < 0) verticalVelocity = Math.max(verticalVelocity, Math.sqrt(2 * settings.gravity * jumpUnit() * settings.holdJump));
+  if (direction === 'down') {
+    squash = 1;
+    horizontalSpeed *= 0.5;
+    if (position.y < 0) verticalVelocity = Math.max(verticalVelocity, Math.sqrt(2 * settings.gravity * jumpUnit() * settings.holdJump));
+  }
   render();
 }
 const controls = document.querySelector('.controls');
@@ -400,8 +410,11 @@ render();
 function animate(time) {
   if (lastFrame !== undefined) {
     const seconds = Math.min((time - lastFrame) / 1000, 0.05);
+    const oldSquash = squash;
+    squash = Math.max(0, squash - seconds / squashRecoverySeconds);
     const activationBefore = `${buttonPressed}/${platformButtonPressed}/${extraButtons.join('/')}`;
     const oldCamera = cameraX;
+    const oldPivotShift = pivotShift;
     const oldY = position.y;
     const oldPlatform = platformRise;
     const oldSecondPlatform = secondPlatformRise;
@@ -613,8 +626,16 @@ function animate(time) {
       verticalVelocity = 0;
       grounded = true;
     }
+    // The slider is the resting position. Speed nudges the live pivot toward
+    // the direction of travel, easing through pivots and returning on a stop.
+    const desiredPivot = settings.projectionMode === 'pivot'
+      ? Math.max(-1, Math.min(2, settings.pivotX + horizontalDirection * horizontalSpeed * settings.pivotSpeedResponse))
+      : settings.pivotX;
+    const targetShift = desiredPivot - settings.pivotX;
+    pivotShift += (targetShift - pivotShift) * (1 - Math.exp(-8 * seconds));
+    if (Math.abs(targetShift - pivotShift) < 1e-5) pivotShift = targetShift;
     if (activationBefore !== `${buttonPressed}/${platformButtonPressed}/${extraButtons.join('/')}`) updateOpenLevelMap();
-    if (position.x !== oldX || position.y !== oldY || platformRise !== oldPlatform || secondPlatformRise !== oldSecondPlatform || platformGroups.some((group, i) => group.rise !== oldGroupRises[i]) || Math.abs(cameraX - oldCamera) > 1e-7) render();
+    if (squash !== oldSquash || position.x !== oldX || position.y !== oldY || platformRise !== oldPlatform || secondPlatformRise !== oldSecondPlatform || platformGroups.some((group, i) => group.rise !== oldGroupRises[i]) || Math.abs(cameraX - oldCamera) > 1e-7 || pivotShift !== oldPivotShift) render();
   }
   lastFrame = time;
   requestAnimationFrame(animate);
@@ -625,21 +646,21 @@ requestAnimationFrame(animate);
 // Settings are validated before applying so unfinished input cannot break play.
 const settingsSections = [
   ['Player movement', [
-    ['Starting speed', 'startingSpeed', 'widths/s', 0, 5, 0.01, 'Minimum horizontal speed on starting or after a collision.'],
-    ['Acceleration', 'acceleration', 'widths/s²', 0, 10, 0.01, 'Increase in horizontal speed per second; there is no speed cap.'],
-    ['Pivot retention', 'pivotRetention', 'fraction', 0, 1, 0.05, 'Fraction of speed retained when reversing direction.'],
-    ['Gravity', 'gravity', 'heights/s²', 0.01, 50, 0.1, 'Downward acceleration relative to the canvas height.'],
-    ['Tap jump height', 'tapJump', 'units', 0, 20, 0.1, 'Approximate jump height when up is released quickly.'],
-    ['Held jump height', 'holdJump', 'units', 0, 20, 0.1, 'Approximate maximum jump height while up is held.'],
-    ['Player width', 'playerWidth', 'units', 0.1, 10, 0.1, 'Player width in world units.'],
-    ['Player height', 'playerHeight', 'units', 0.1, 10, 0.1, 'Player height in world units.'],
+    ['Starting speed', 'startingSpeed', 'widths/s', 0, 1, 0.01, 'Minimum horizontal speed on starting or after a collision.'],
+    ['Acceleration', 'acceleration', 'widths/s²', 0, 2, 0.01, 'Increase in horizontal speed per second; there is no speed cap.'],
+    ['Pivot retention', 'pivotRetention', 'fraction', 0, 1, 0.01, 'Fraction of speed retained when reversing direction.'],
+    ['Gravity', 'gravity', 'heights/s²', 0.01, 10, 0.01, 'Downward acceleration relative to the canvas height.'],
+    ['Tap jump height', 'tapJump', 'units', 0, 5, 0.01, 'Approximate jump height when up is released quickly.'],
+    ['Held jump height', 'holdJump', 'units', 0, 5, 0.01, 'Approximate maximum jump height while up is held.'],
+    ['Player width', 'playerWidth', 'units', 0.1, 3, 0.01, 'Player width in world units.'],
+    ['Player height', 'playerHeight', 'units', 0.1, 4, 0.01, 'Player height in world units.'],
   ]],
   ['World and objects', [
-    ['Unit width limit', 'unitWidth', 'screen widths', 0.005, 0.2, 0.005, 'The world unit cannot exceed this fraction of the canvas width.'],
-    ['Unit height limit', 'unitHeight', 'screen heights', 0.005, 0.2, 0.005, 'The world unit cannot exceed this fraction of the canvas height; the smaller limit is used.'],
+    ['Unit width limit', 'unitWidth', 'screen widths', 0.005, 0.15, 0.001, 'The world unit cannot exceed this fraction of the canvas width.'],
+    ['Unit height limit', 'unitHeight', 'screen heights', 0.005, 0.15, 0.001, 'The world unit cannot exceed this fraction of the canvas height; the smaller limit is used.'],
     ['Button width', 'buttonWidth', 'units', 0.1, 10, 0.1, 'Width of both raised buttons.'],
     ['Button height', 'buttonHeight', 'units', 0.05, 5, 0.05, 'Height of both raised buttons.'],
-    ['Group 1 platform right edge', 'firstRight', 'units', -50, 50, 0.5, 'Position of the Group 1 platform right edge relative to the starting point.'],
+    ['Group 1 platform right edge', 'firstRight', 'units', -500, 500, 0.5, 'Position of the Group 1 platform right edge relative to the starting point.'],
     ['Ground button position', 'groundButtonOffset', 'screen widths', -3, 3, 0.05, 'Position of the ground button relative to the starting point.'],
     ['Group 1 platform width', 'firstWidth', 'units', 1, 60, 1, 'Width of the Group 1 platform; its right edge stays fixed.'],
     ['Group 1 platform height', 'firstHeight', 'units', 0.1, 20, 0.1, 'Height of the Group 1 platform when fully raised.'],
@@ -656,7 +677,8 @@ const settingsSections = [
     ['Look-ahead easing', 'cameraEase', 'per second', 0, 50, 0.5, 'How quickly the look-ahead camera approaches its target.'],
     ['Ground level', 'groundLevel', 'canvas height', 0.1, 0.98, 0.01, 'Unprojected ground position as a fraction of canvas height.'],
     ['Curve projection', 'projectionMode', 'select', ['normal', 'unfolded', 'pivot'], 'Perpendicular follows the ground normal; unfolded keeps slices upright; pivot points objects toward a shared adjustable point.'],
-    ['Pivot horizontal position', 'pivotX', 'screen width', 0, 1, 0.05, 'Horizontal position of the common pivot, as a fraction of the screen width. Used in pivot mode.'],
+    ['Pivot horizontal position', 'pivotX', 'screen width', -1, 2, 0.05, 'Resting horizontal position of the pivot; it can extend beyond either screen edge. Used in pivot mode.'],
+    ['Pivot speed response', 'pivotSpeedResponse', 'strength', 0, 3, 0.1, 'How strongly movement speed shifts the pivot toward the direction of travel; zero turns the effect off.'],
     ['Pivot vertical position', 'pivotY', 'screen heights', -2, 0, 0.05, 'Vertical position of the pivot relative to the top of the canvas. It stays above the visible ground. Used in pivot mode.'],
     ['Pivot reach', 'pivotReach', 'fraction', 0.5, 3, 0.05, 'Controls how far above the ground objects converge. Higher values make the perspective shallower. Used in pivot mode.'],
     ['Curve power', 'curvePower', 'power', 1, 12, 0.25, 'Higher values flatten the center of the curved ground.'],
@@ -679,6 +701,12 @@ const opacitySlider = document.querySelector('#debug-opacity');
 const opacityValue = document.querySelector('#debug-opacity-value');
 const presetButton = document.querySelector('#screenshot-preset');
 const settingInputs = new Map();
+const fineSettings = {
+  startingSpeed: [0.01, 5], acceleration: [0.01, 10], pivotRetention: [0.01, 1],
+  gravity: [0.01, 50], tapJump: [0.01, 20], holdJump: [0.01, 20],
+  playerWidth: [0.01, 10], playerHeight: [0.01, 10],
+  unitWidth: [0.001, 0.2], unitHeight: [0.001, 0.2],
+};
 opacitySlider.addEventListener('input', () => {
   debugPanel.style.setProperty('--panel-opacity', opacitySlider.value / 100);
   opacityValue.value = `${opacitySlider.value}%`;
@@ -721,10 +749,14 @@ for (const [title, rows] of settingsSections) {
       } else {
         const [min, max, step, text] = metadata;
         input.min = min;
-        input.max = max;
+        // Keep an older saved value usable even if it exceeds the new range.
+        const oldMax = fineSettings[key]?.[1] ?? max;
+        const savedMax = fineSettings[key] && Number.isFinite(savedSettings[key]) && savedSettings[key] <= oldMax
+          ? Math.max(max, savedSettings[key]) : max;
+        input.max = savedMax;
         input.step = step;
         input.setAttribute('aria-label', `${label} (${kind})`);
-        explanation = `${text} Unit: ${kind}. Range: ${min}–${max}.`;
+        explanation = `${text} Unit: ${kind}. Range: ${min}–${savedMax}.`;
       }
     }
     const saved = savedSettings[key];
@@ -746,7 +778,7 @@ for (const [title, rows] of settingsSections) {
       input.valueOutput = valueOutput;
       editor.append(input, valueOutput);
     }
-    input.addEventListener('input', () => {
+    function applyInput() {
       if (input.type === 'range') {
         if (input.value.trim() === '' || !Number.isFinite(input.valueAsNumber) || input.valueAsNumber < Number(input.min) || input.valueAsNumber > Number(input.max)) {
           input.setAttribute('aria-invalid', 'true');
@@ -760,7 +792,8 @@ for (const [title, rows] of settingsSections) {
       if (valueOutput) valueOutput.textContent = input.value;
       saveSettings();
       render();
-    });
+    }
+    input.addEventListener('input', applyInput);
     const help = document.createElement('details');
     help.className = 'debug-help';
     const summary = document.createElement('summary');
@@ -770,6 +803,24 @@ for (const [title, rows] of settingsSections) {
     description.textContent = explanation;
     help.append(summary, description);
     row.append(name, editor, help);
+    if (fineSettings[key]) {
+      const increment = fineSettings[key][0];
+      const decimals = increment === 0.001 ? 3 : 2;
+      const fine = document.createElement('div');
+      fine.className = 'debug-fine';
+      for (const [symbol, direction] of [['−', -1], ['+', 1]]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = symbol;
+        button.setAttribute('aria-label', `${direction < 0 ? 'Decrease' : 'Increase'} ${label} by ${increment}`);
+        button.addEventListener('click', () => {
+          input.value = (Math.min(Number(input.max), Math.max(Number(input.min), settings[key] + direction * increment))).toFixed(decimals);
+          applyInput();
+        });
+        fine.append(button);
+      }
+      row.append(fine);
+    }
     section.append(row);
   }
   debugContent.append(section);
@@ -965,7 +1016,7 @@ levelMap.addEventListener('pointermove', (event) => {
   const y = dy ? Math.round(levelDrag.baseY + dy) : levelDrag.baseY;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   if (selection.kind === 'first') {
-    setLevelSetting('firstRight', clamp(x + settings.firstWidth, -50, 50));
+    setLevelSetting('firstRight', clamp(x + settings.firstWidth, -500, 500));
     setLevelSetting('firstLift', clamp(y, 0, 20));
     saveSettings();
   } else if (selection.kind === 'second') {
@@ -1157,7 +1208,7 @@ function adjustLevelObject(action) {
     }
     saveLevel();
   } else if (selected.kind === 'first') {
-    if (action === 'left' || action === 'right') setLevelSetting('firstRight', limit(nextUnit(settings.firstRight, direction), -50, 50));
+    if (action === 'left' || action === 'right') setLevelSetting('firstRight', limit(nextUnit(settings.firstRight, direction), -500, 500));
     if (action === 'up' || action === 'down') setLevelSetting('firstLift', limit(nextUnit(settings.firstLift, direction), 0, 20));
     if (action === 'width-down' || action === 'width-up') setLevelSetting('firstWidth', limit(nextUnit(settings.firstWidth, direction), 1, 60));
     if (action === 'height-down' || action === 'height-up') setLevelSetting('firstHeight', limit(nextUnit(settings.firstHeight, direction), 1, 20));
