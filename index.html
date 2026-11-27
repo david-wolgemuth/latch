@@ -12,10 +12,39 @@
     <button id="debug-toggle" class="debug-toggle" type="button" aria-label="Open game settings" aria-expanded="false" aria-controls="debug-panel">☰</button>
     <aside id="debug-panel" class="debug-panel" aria-label="Game settings" hidden>
       <div class="debug-header"><div><h1>Game settings</h1><p>Changes apply immediately.</p></div><button id="debug-close" class="debug-close" type="button" aria-label="Close game settings">×</button></div>
+      <div class="editor-tabs" role="tablist" aria-label="Game panel views">
+        <button id="tab-settings" class="editor-tab" type="button" role="tab" aria-selected="true" aria-controls="settings-view">Settings</button>
+        <button id="tab-level" class="editor-tab" type="button" role="tab" aria-selected="false" aria-controls="level-view">Level</button>
+      </div>
+      <div class="server-save"><button id="save-config" type="button">Save to server</button><a href="/save-config" target="_blank" rel="noopener">Saved files</a><span id="save-config-status" role="status" aria-live="polite"></span></div>
+      <div id="settings-view" role="tabpanel" aria-labelledby="tab-settings">
       <label class="debug-opacity" for="debug-opacity">Panel opacity <output id="debug-opacity-value">20%</output></label>
       <input id="debug-opacity" class="debug-opacity-slider" type="range" min="20" max="100" value="20" step="1">
       <div class="preset-row"><span>Preset</span><button id="screenshot-preset" class="preset-button" type="button">Screenshot</button></div>
       <div id="debug-content"></div>
+      </div>
+      <div id="level-view" role="tabpanel" aria-labelledby="tab-level" hidden>
+        <p class="level-note">Scroll the map sideways. G1–G5 mark groups; darker platforms are active. Tap or drag a platform to move it. Values save on this device.</p>
+        <div class="level-map-scroll"><svg id="level-map" role="group" aria-label="Level overview, with the ground at the bottom"></svg></div>
+        <div id="level-transform" class="level-transform" aria-label="Selected object controls">
+          <p id="level-selected" class="level-selected">Select a platform on the map.</p>
+          <div class="level-transform-row" aria-label="Move selected object">
+            <button type="button" data-level-action="left" aria-label="Move left">←</button>
+            <button type="button" data-level-action="up" aria-label="Move up">↑</button>
+            <button type="button" data-level-action="down" aria-label="Move down">↓</button>
+            <button type="button" data-level-action="right" aria-label="Move right">→</button>
+          </div>
+          <div class="level-transform-row" aria-label="Resize selected object">
+            <button type="button" data-level-action="width-down" aria-label="Decrease width">W−</button>
+            <button type="button" data-level-action="width-up" aria-label="Increase width">W+</button>
+            <button type="button" data-level-action="height-down" aria-label="Decrease height">H−</button>
+            <button type="button" data-level-action="height-up" aria-label="Increase height">H+</button>
+          </div>
+        </div>
+        <div class="level-actions"><button id="level-recover" type="button">Return to ground</button></div>
+        <p class="level-note">Movement and size snap to one unit. Group activation and buttons are below.</p>
+        <div id="level-groups"></div>
+      </div>
     </aside>
     <canvas id="palette" aria-label="A small dark red rectangle in a colorful scene."></canvas>
     <div class="controls" aria-label="Movement controls">
