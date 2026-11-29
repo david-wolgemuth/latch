@@ -6,13 +6,12 @@ Latch is a browser platformer with a world that curves up at the edges. Jump ont
 
 <img src="docs/images/gameplay.png" width="340" alt="Latch gameplay with a curved pink world, raised platforms, and touch controls">
 
-The screenshots show a development build, so the control layout may differ from the hosted game.
-
 ## How to play
 
-- Use the on-screen **←** and **→** buttons to start moving or reverse direction. You keep moving after letting go.
-- Tap **↑** for a short jump or hold it for a higher one. **↓** slows you down and drops you faster while airborne.
-- Start with the ground switch. Landing on it raises the first platform group. Follow the switches through the rest of the level.
+- Press **←** or **→** to start moving. The two controls change as you play, and movement continues after you let go.
+- While moving, tap **↑** for a short jump or hold it for a higher one. Tap **↓** to brake and briefly reveal the reverse arrow. Hold **↓** to come to a stop.
+- If a wall stops you, the button on that side becomes a jump. Press it to go straight up, then press the diagonal arrow to jump away.
+- Land on the ground switch to raise the first platform group. Follow the switches through the rest of the level.
 
 ## Level editing
 
@@ -29,7 +28,13 @@ Level edits apply immediately and persist in the same browser. Switch progress r
 
 <img src="docs/images/settings.png" width="300" alt="Latch Settings tab with sliders for platform dimensions, ground button position, and rise speed">
 
-Open **☰ → Settings** to tune the game while you play. **Panel opacity** adjusts the overlay from 20% to 100%. **Screenshot** applies the reference preset to selected settings. The ranges below describe the sliders. The ten movement and scale controls with **−/+** buttons can go beyond some of those ranges.
+Open **☰ → Settings** to tune the game while you play. **Panel opacity** adjusts the overlay from 20% to 100%. **Screenshot** applies the reference preset to selected settings. Use **Level** to adjust button placement and platform dimensions. The ranges below describe the Settings sliders. The ten movement and scale controls with **−/+** buttons can go beyond some of those ranges.
+
+### Clouds
+
+| Option | Range or values | What it changes |
+| --- | --- | --- |
+| Cloud density | 0 to 1 fraction | How frequently cloud clusters appear. Set to 0 to hide them. |
 
 ### Player movement
 
@@ -50,16 +55,6 @@ Open **☰ → Settings** to tune the game while you play. **Panel opacity** adj
 | --- | --- | --- |
 | Unit width limit | 0.005 to 0.15 screen widths | The world unit cannot exceed this fraction of the canvas width. |
 | Unit height limit | 0.005 to 0.15 screen heights | The world unit cannot exceed this fraction of the canvas height. The smaller limit is used. |
-| Button width | 0.1 to 10 units | Width shared by the ground switch and platform switches. |
-| Button height | 0.05 to 5 units | Height shared by the ground switch and platform switches. |
-| Group 1 platform right edge | -500 to 500 units | Position of the Group 1 platform right edge relative to the starting point. |
-| Ground button position | -3 to 3 screen widths | Position of the ground button relative to the starting point. |
-| Group 1 platform width | 1 to 60 units | Width of the Group 1 platform. Its right edge stays fixed. |
-| Group 1 platform height | 0.1 to 20 units | Thickness of the first main platform. |
-| Group 1 platform lift | 0 to 20 units | Ground clearance beneath the Group 1 platform. |
-| Group 2 platform width | 1 to 60 units | Width of the Group 2 platform. |
-| Group 2 platform height | 0.1 to 20 units | Thickness of the second main platform. |
-| Group 2 platform lift | 0 to 20 units | Ground clearance under the Group 2 platform. |
 | Platform rise speed | 0.01 to 10 per second | How quickly an activated platform group rises into place. |
 | Ruler spacing | 0.25 to 20 units | Distance between adjacent ruler marks. |
 | Major ruler interval | 1 to 50 marks | Every this many marks is longer and thicker. |

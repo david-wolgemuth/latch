@@ -1,0 +1,203 @@
+{
+  "format": "latch-config",
+  "version": 1,
+  "capturedAt": "2026-11-27T03:39:07.999Z",
+  "settings": {
+    "startingSpeed": 0.1,
+    "acceleration": 0.2,
+    "pivotRetention": 0.9,
+    "gravity": 6.4,
+    "tapJump": 20,
+    "holdJump": 3.7,
+    "playerWidth": 1,
+    "playerHeight": 1.9,
+    "unitWidth": 0.135,
+    "unitHeight": 0.03,
+    "buttonWidth": 1.9,
+    "buttonHeight": 0.6,
+    "firstRight": -48,
+    "groundButtonOffset": 0.5,
+    "firstWidth": 12,
+    "firstHeight": 2,
+    "firstLift": 0,
+    "secondWidth": 8,
+    "secondHeight": 1,
+    "platformGap": 3,
+    "clearance": 3,
+    "riseSpeed": 2,
+    "rulerInterval": 0.5,
+    "rulerMajorEvery": 8,
+    "cameraMode": "centered",
+    "cameraEase": 12,
+    "groundLevel": 0.94,
+    "projectionMode": "pivot",
+    "pivotX": 0.5,
+    "pivotSpeedResponse": 1,
+    "pivotY": -0.35,
+    "pivotReach": 1.45,
+    "curvePower": 7.75,
+    "curveWidth": 1.35,
+    "curveDepth": 1.5,
+    "compression": 2.5,
+    "compressionPower": 2,
+    "nearField": 0.8,
+    "skyColor": "#F6E7D8",
+    "groundColor": "#F68989",
+    "objectColor": "#C65D7B",
+    "playerColor": "#874356"
+  },
+  "level": {
+    "version": 2,
+    "secondX": 29,
+    "groups": [
+      {
+        "trigger": "ground",
+        "platforms": [
+          {
+            "offset": 8,
+            "width": 17,
+            "thickness": 1,
+            "elevation": 0
+          },
+          {
+            "offset": -26,
+            "width": 20,
+            "thickness": 2,
+            "elevation": 0
+          },
+          {
+            "offset": -44,
+            "width": 8,
+            "thickness": 1,
+            "elevation": 0
+          },
+          {
+            "offset": 39,
+            "width": 16,
+            "thickness": 2,
+            "elevation": 0
+          }
+        ]
+      },
+      {
+        "trigger": "first",
+        "platforms": [
+          {
+            "offset": -21,
+            "width": 8,
+            "thickness": 2,
+            "elevation": 2
+          },
+          {
+            "offset": -84,
+            "width": 19,
+            "thickness": 1,
+            "elevation": 3
+          },
+          {
+            "offset": -103,
+            "width": 13,
+            "thickness": 2,
+            "elevation": 0
+          }
+        ]
+      },
+      {
+        "trigger": 0,
+        "platforms": [
+          {
+            "offset": 17,
+            "width": 10,
+            "thickness": 1,
+            "elevation": 8
+          },
+          {
+            "offset": 44,
+            "width": 11,
+            "thickness": 2,
+            "elevation": 8
+          },
+          {
+            "offset": 34,
+            "width": 9,
+            "thickness": 1,
+            "elevation": 8
+          },
+          {
+            "offset": 47,
+            "width": 12,
+            "thickness": 2,
+            "elevation": 8
+          }
+        ],
+        "buttonPlatform": 3
+      },
+      {
+        "trigger": 1,
+        "platforms": [
+          {
+            "offset": -114,
+            "width": 11.5,
+            "thickness": 1,
+            "elevation": 7
+          },
+          {
+            "offset": -123,
+            "width": 9,
+            "thickness": 2,
+            "elevation": 5
+          },
+          {
+            "offset": -134.5,
+            "width": 11,
+            "thickness": 1,
+            "elevation": 5
+          },
+          {
+            "offset": -144.5,
+            "width": 9.5,
+            "thickness": 2,
+            "elevation": 6
+          }
+        ],
+        "buttonPlatform": 3
+      },
+      {
+        "trigger": 2,
+        "platforms": [
+          {
+            "offset": 60,
+            "width": 9,
+            "thickness": 1,
+            "elevation": 6
+          },
+          {
+            "offset": 69.5,
+            "width": 11,
+            "thickness": 2,
+            "elevation": 7
+          },
+          {
+            "offset": 83,
+            "width": 9,
+            "thickness": 1,
+            "elevation": 7
+          },
+          {
+            "offset": 92.5,
+            "width": 12,
+            "thickness": 2,
+            "elevation": 8
+          }
+        ],
+        "buttonPlatform": 3
+      }
+    ]
+  },
+  "panelOpacity": 20,
+  "browserStorage": {
+    "latch-settings": "{\"startingSpeed\":0.1,\"acceleration\":0.2,\"pivotRetention\":0.9,\"gravity\":6.4,\"tapJump\":20,\"holdJump\":3.7,\"playerWidth\":1,\"playerHeight\":1.9,\"unitWidth\":0.135,\"unitHeight\":0.03,\"buttonWidth\":1.9,\"buttonHeight\":0.6,\"firstRight\":-48,\"groundButtonOffset\":0.5,\"firstWidth\":12,\"firstHeight\":2,\"firstLift\":0,\"secondWidth\":8,\"secondHeight\":1,\"platformGap\":3,\"clearance\":3,\"riseSpeed\":2,\"rulerInterval\":0.5,\"rulerMajorEvery\":8,\"cameraMode\":\"centered\",\"cameraEase\":12,\"groundLevel\":0.94,\"projectionMode\":\"pivot\",\"pivotX\":0.5,\"pivotSpeedResponse\":1,\"pivotY\":-0.35,\"pivotReach\":1.45,\"curvePower\":7.75,\"curveWidth\":1.35,\"curveDepth\":1.5,\"compression\":2.5,\"compressionPower\":2,\"nearField\":0.8,\"skyColor\":\"#F6E7D8\",\"groundColor\":\"#F68989\",\"objectColor\":\"#C65D7B\",\"playerColor\":\"#874356\"}",
+    "latch-level": "[{\"trigger\":\"ground\",\"platforms\":[{\"offset\":4,\"width\":17,\"thickness\":1,\"elevation\":0},{\"offset\":-37,\"width\":16,\"thickness\":1,\"elevation\":0},{\"offset\":-12,\"width\":8,\"thickness\":1,\"elevation\":7}]},{\"trigger\":\"first\",\"platforms\":[{\"offset\":-33.5,\"width\":10,\"thickness\":1,\"elevation\":4},{\"offset\":-49,\"width\":11.5,\"thickness\":2,\"elevation\":5},{\"offset\":-58.5,\"width\":9,\"thickness\":1,\"elevation\":5}]},{\"trigger\":0,\"platforms\":[{\"offset\":14.5,\"width\":10,\"thickness\":1,\"elevation\":2},{\"offset\":26.5,\"width\":11,\"thickness\":2,\"elevation\":3},{\"offset\":38,\"width\":9,\"thickness\":1,\"elevation\":3},{\"offset\":47.5,\"width\":12,\"thickness\":2,\"elevation\":4}],\"buttonPlatform\":3},{\"trigger\":1,\"platforms\":[{\"offset\":-70.5,\"width\":11.5,\"thickness\":1,\"elevation\":4},{\"offset\":-81.5,\"width\":9,\"thickness\":2,\"elevation\":5},{\"offset\":-93,\"width\":11,\"thickness\":1,\"elevation\":5},{\"offset\":-103,\"width\":9.5,\"thickness\":2,\"elevation\":6}],\"buttonPlatform\":3},{\"trigger\":2,\"platforms\":[{\"offset\":60,\"width\":9,\"thickness\":1,\"elevation\":6},{\"offset\":69.5,\"width\":11,\"thickness\":2,\"elevation\":7},{\"offset\":83,\"width\":9,\"thickness\":1,\"elevation\":7},{\"offset\":92.5,\"width\":12,\"thickness\":2,\"elevation\":8}],\"buttonPlatform\":3}]",
+    "latch-level-v2": "{\"version\":2,\"secondX\":29,\"groups\":[{\"trigger\":\"ground\",\"platforms\":[{\"offset\":8,\"width\":17,\"thickness\":1,\"elevation\":0},{\"offset\":-26,\"width\":20,\"thickness\":2,\"elevation\":0},{\"offset\":-44,\"width\":8,\"thickness\":1,\"elevation\":0},{\"offset\":39,\"width\":16,\"thickness\":2,\"elevation\":0}]},{\"trigger\":\"first\",\"platforms\":[{\"offset\":-21,\"width\":8,\"thickness\":2,\"elevation\":2},{\"offset\":-84,\"width\":19,\"thickness\":1,\"elevation\":3},{\"offset\":-103,\"width\":13,\"thickness\":2,\"elevation\":0}]},{\"trigger\":0,\"platforms\":[{\"offset\":17,\"width\":10,\"thickness\":1,\"elevation\":8},{\"offset\":44,\"width\":11,\"thickness\":2,\"elevation\":8},{\"offset\":34,\"width\":9,\"thickness\":1,\"elevation\":8},{\"offset\":47,\"width\":12,\"thickness\":2,\"elevation\":8}],\"buttonPlatform\":3},{\"trigger\":1,\"platforms\":[{\"offset\":-114,\"width\":11.5,\"thickness\":1,\"elevation\":7},{\"offset\":-123,\"width\":9,\"thickness\":2,\"elevation\":5},{\"offset\":-134.5,\"width\":11,\"thickness\":1,\"elevation\":5},{\"offset\":-144.5,\"width\":9.5,\"thickness\":2,\"elevation\":6}],\"buttonPlatform\":3},{\"trigger\":2,\"platforms\":[{\"offset\":60,\"width\":9,\"thickness\":1,\"elevation\":6},{\"offset\":69.5,\"width\":11,\"thickness\":2,\"elevation\":7},{\"offset\":83,\"width\":9,\"thickness\":1,\"elevation\":7},{\"offset\":92.5,\"width\":12,\"thickness\":2,\"elevation\":8}],\"buttonPlatform\":3}]}"
+  }
+}

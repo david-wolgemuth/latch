@@ -5,6 +5,10 @@ const context = scene.getContext('2d');
 const nearScene = document.createElement('canvas');
 const nearContext = nearScene.getContext('2d');
 const position = { x: 0.25, y: 0 };
+// Set to true to restore solid sides and undersides after the one-way experiment.
+const solidObjectCollision = false;
+const landedPlatformColor = '#7a526e'; // Also used for Group 3 in the editor.
+const landedPlatforms = new Set();
 // Editable settings are shared by rendering, physics, and the settings panel.
 const settings = {
   startingSpeed: 0.1, acceleration: 0.2, pivotRetention: 0.9,
@@ -13,7 +17,7 @@ const settings = {
   buttonWidth: 1, buttonHeight: 0.25, firstRight: 2.5, groundButtonOffset: 0.5, firstWidth: 16, firstHeight: 2, firstLift: 0,
   secondWidth: 8, secondHeight: 2, platformGap: 9, clearance: 2,
   riseSpeed: 2, rulerInterval: 1, rulerMajorEvery: 5,
-  cameraMode: 'centered', cameraEase: 12, groundLevel: 0.94,
+  cameraMode: 'centered', cameraEase: 12, groundLevel: 0.94, cloudDensity: 0.7,
   projectionMode: 'pivot', pivotX: 0.45, pivotSpeedResponse: 1, pivotY: -1.45, pivotReach: 1.6, curvePower: 8.5, curveWidth: 1.05, curveDepth: 1, compression: 10, compressionPower: 10, nearField: 0,
   skyColor: '#F6E7D8', groundColor: '#F68989',
   objectColor: '#C65D7B', playerColor: '#874356',
@@ -21,7 +25,7 @@ const settings = {
 // Values visible in David's reference screenshot. Other settings are retained.
 const screenshotPreset = {
   startingSpeed: 0.1, acceleration: 0.2, pivotRetention: 0.9,
-  gravity: 6.41, tapJump: 1.5, holdJump: 3.7, playerWidth: 1, platformGap: 9, firstRight: 2.5, firstLift: 0, groundButtonOffset: 0.5,
+  gravity: 6.41, tapJump: 1.5, holdJump: 3.7, playerWidth: 1,
   cameraMode: 'centered', cameraEase: 12, groundLevel: 0.94,
   projectionMode: 'pivot', pivotX: 0.45, pivotY: -1.45, pivotReach: 1.6,
   curvePower: 8.5, curveWidth: 1.05, curveDepth: 1, compression: 10,
@@ -130,6 +134,10 @@ function jumpUnit() {
   return Math.min(width * settings.unitWidth, height * settings.unitHeight) / height;
 }
 let lastFrame;
+function cloudVisible(index, lane) {
+  const value = Math.sin(index * 127.1 + lane * 311.7 + 43.2) * 43758.5453;
+  return value - Math.floor(value) < settings.cloudDensity;
+}
 
 function render() {
   const { width, height } = canvas.getBoundingClientRect();
@@ -187,7 +195,7 @@ function render() {
     context.beginPath();
     context.rect(left, top, platformWidth, platformHeight);
     context.clip();
-    context.strokeStyle = settings.objectColor;
+    context.strokeStyle = landedPlatforms.has('first') ? landedPlatformColor : settings.objectColor;
     context.lineWidth = 1;
     const spacing = Math.max(6, unit * 0.5);
     for (let offset = -platformHeight; offset < platformWidth + platformHeight; offset += spacing) {
@@ -215,7 +223,7 @@ function render() {
     context.beginPath();
     context.rect(left, top, platformWidth, platformHeight);
     context.clip();
-    context.strokeStyle = settings.objectColor;
+    context.strokeStyle = landedPlatforms.has('second') ? landedPlatformColor : settings.objectColor;
     context.lineWidth = 1;
     const spacing = Math.max(6, unit * 0.5);
     for (let offset = -platformHeight; offset < platformWidth + platformHeight; offset += spacing) {
@@ -248,7 +256,7 @@ function render() {
       context.beginPath();
       context.rect(left, top, platformWidth, platformHeight);
       context.clip();
-      context.strokeStyle = settings.objectColor;
+      context.strokeStyle = landedPlatforms.has(platform) ? landedPlatformColor : settings.objectColor;
       context.lineWidth = 1;
       const spacing = Math.max(6, unit * 0.5);
       for (let offset = -platformHeight; offset < platformWidth + platformHeight; offset += spacing) {
@@ -302,6 +310,71 @@ function render() {
     const beyondNearField = Math.max(0, (edgeDistance - settings.nearField) / (1 - settings.nearField));
     return focalX + distance * (1 + compression * beyondNearField ** power);
   };
+  // The sun and clouds share the same background parallax, independent of
+  // the world's pivot and compression. The sun is anchored to spawn.
+  const skyParallax = 0.12;
+  const sunRadius = Math.min(width * 0.075, 32);
+  const sunX = width / 2 + (0.25 - (cameraX + 0.5)) * width * skyParallax;
+  if (sunX + sunRadius >= 0 && sunX - sunRadius <= width) {
+    display.beginPath();
+    display.arc(sunX, height * 0.16, sunRadius, 0, Math.PI * 2);
+    display.fillStyle = landedPlatformColor;
+    display.fill();
+  }
+  // Decorative clouds sit behind the curved world and drift with the camera.
+  const cloudStep = width * 2.15;
+  const cloudOffset = ((cameraX * width * skyParallax) % cloudStep + cloudStep) % cloudStep;
+  const cloudIndex = Math.floor(cameraX * width * skyParallax / cloudStep);
+  const cloudBaseWidth = Math.min(width * 0.285, 114);
+  const laneHeight = cloudBaseWidth * 1.15 * 0.75 + 6;
+  // Spaced lanes keep the large hexagons from overlapping.
+  for (let lane = 0; lane < 3; lane++) {
+  for (let i = -1; i <= 3; i++) {
+    if (lane === 2 && (i + cloudIndex) % 2 !== 0) continue;
+    if (!cloudVisible(i + cloudIndex, lane)) continue;
+    const variant = ((i + cloudIndex + lane) % 3 + 3) % 3;
+    const clusterX = i * cloudStep - cloudOffset + cloudStep / 4 + (lane % 2) * cloudStep / 2;
+    const clusterY = height * 0.03 + laneHeight * (lane + 0.5);
+    const count = [2, 3, 4][variant];
+    const widths = Array.from({ length: count }, (_, j) =>
+      cloudBaseWidth * [0.8, 1, 1.15][(j + variant) % 3]);
+    const gap = Math.max(3, width * 0.012);
+    const clusterWidth = widths.reduce((sum, size) => sum + size, 0) + gap * (count - 1);
+    if (clusterX + clusterWidth / 2 < 0 || clusterX - clusterWidth / 2 > width || clusterY - laneHeight / 2 > height) continue;
+    let left = clusterX - clusterWidth / 2;
+    // Vary proportions and sizes while keeping each bounding box separate.
+    for (let hexagon = 0; hexagon < count; hexagon++) {
+    const cloudWidth = widths[hexagon];
+    const cloudHeight = cloudWidth * [0.45, 0.6, 0.75][(hexagon + variant) % 3];
+    const topHalfWidth = cloudWidth * [0.2, 0.28, 0.36][(hexagon + 2 * variant) % 3];
+    const x = left + cloudWidth / 2;
+    const y = clusterY;
+    left += cloudWidth + gap;
+    display.save();
+    display.beginPath();
+    display.moveTo(x - cloudWidth / 2, y);
+    display.lineTo(x - topHalfWidth, y - cloudHeight / 2);
+    display.lineTo(x + topHalfWidth, y - cloudHeight / 2);
+    display.lineTo(x + cloudWidth / 2, y);
+    display.lineTo(x + topHalfWidth, y + cloudHeight / 2);
+    display.lineTo(x - topHalfWidth, y + cloudHeight / 2);
+    display.closePath();
+    display.strokeStyle = '#9fc9d4';
+    display.lineWidth = 1;
+    display.stroke();
+    display.clip();
+    display.beginPath();
+    for (let offset = -cloudHeight; offset < cloudWidth + cloudHeight; offset += 7) {
+      display.moveTo(x - cloudWidth / 2 + offset, y - cloudHeight / 2);
+      display.lineTo(x - cloudWidth / 2 + offset + cloudHeight, y + cloudHeight / 2);
+      display.moveTo(x - cloudWidth / 2 + offset, y + cloudHeight / 2);
+      display.lineTo(x - cloudWidth / 2 + offset + cloudHeight, y - cloudHeight / 2);
+    }
+    display.stroke();
+    display.restore();
+    }
+  }
+  }
   const curveRadiusX = width / 2 * settings.curveWidth;
   const curveHeight = ground * settings.curveDepth;
   const surfaceY = (screenX) => ground - curveHeight * Math.abs((screenX - focalX) / curveRadiusX) ** settings.curvePower;
@@ -370,46 +443,126 @@ function render() {
   }
 }
 
+const controls = document.querySelector('.controls');
+const movementButtons = controls.querySelectorAll('button');
+let reverseArmed = false;
+const reverseWindowSeconds = 1.2;
+const stopHoldSeconds = 0.45;
+let reverseRemaining = 0;
+let downHold = null;
+let blockedDirection = 0;
+let wallJumpReady = false;
+let wallAdjacent = false;
+const jumpPointers = new Set();
+function updateMovementButtons() {
+  const directions = horizontalDirection > 0 ? [reverseArmed ? 'left' : 'down', 'up']
+    : horizontalDirection < 0 ? ['up', reverseArmed ? 'right' : 'down']
+      : ['left', 'right'];
+  const symbols = { left: '←', right: '→', up: '↑', down: '↓' };
+  directions.forEach((direction, index) => {
+    const button = movementButtons[index];
+    const wallJump = !horizontalDirection && wallAdjacent && (grounded || wallJumpReady) &&
+      ((direction === 'left' && blockedDirection === -1) || (direction === 'right' && blockedDirection === 1));
+    const symbol = wallJump ? (wallJumpReady ? (blockedDirection > 0 ? '↖' : '↗') : '↑') : symbols[direction];
+    if (button.dataset.move !== direction || button.textContent !== symbol) {
+      button.dataset.move = direction;
+      button.textContent = symbol;
+      button.setAttribute('aria-label', wallJump
+        ? (wallJumpReady ? `Jump up and ${blockedDirection > 0 ? 'left' : 'right'} away from obstacle` : 'Jump straight up beside obstacle')
+        : `Move ${direction}`);
+    }
+  });
+}
 function move(event) {
   const direction = event.target.closest('button')?.dataset.move;
   if (!direction) return;
   if (direction === 'left' || direction === 'right') {
-    const nextDirection = direction === 'left' ? -1 : 1;
+    let nextDirection = direction === 'left' ? -1 : 1;
+    const wallJump = !horizontalDirection && wallAdjacent && (grounded || wallJumpReady) && nextDirection === blockedDirection;
+    if (wallJump && !wallJumpReady) {
+      wallJumpReady = true;
+      startJump(event);
+      updateMovementButtons();
+      render();
+      return;
+    }
+    if (wallJump) nextDirection = -nextDirection;
     if (nextDirection !== facingDirection) cameraKeepingPace = false;
     if (horizontalDirection && nextDirection !== horizontalDirection) horizontalSpeed *= settings.pivotRetention;
     horizontalDirection = nextDirection;
     facingDirection = nextDirection;
+    reverseArmed = false;
+    reverseRemaining = 0;
+    downHold = null;
+    blockedDirection = 0;
+    wallJumpReady = false;
+    wallAdjacent = false;
+    if (wallJump) startJump(event);
   }
   if (direction === 'up' && grounded) {
-    jumpOrigin = position.y;
-    grounded = false;
-    verticalVelocity = -Math.sqrt(2 * settings.gravity * jumpUnit() * settings.holdJump);
-    if (event.type === 'pointerdown') event.target.closest('button').setPointerCapture(event.pointerId);
+    startJump(event);
   }
   if (direction === 'down') {
     squash = 1;
     horizontalSpeed *= 0.5;
+    reverseArmed = true;
+    reverseRemaining = reverseWindowSeconds;
+    if (event.type === 'pointerdown') {
+      downHold = { pointerId: event.pointerId, elapsed: 0, speed: horizontalSpeed };
+      event.target.closest('button').setPointerCapture(event.pointerId);
+    }
     if (position.y < 0) verticalVelocity = Math.max(verticalVelocity, Math.sqrt(2 * settings.gravity * jumpUnit() * settings.holdJump));
   }
+  updateMovementButtons();
   render();
 }
-const controls = document.querySelector('.controls');
+function startJump(event) {
+  jumpOrigin = position.y;
+  grounded = false;
+  verticalVelocity = -Math.sqrt(2 * settings.gravity * jumpUnit() * settings.holdJump);
+  if (event.type === 'pointerdown') {
+    jumpPointers.add(event.pointerId);
+    event.target.closest('button').setPointerCapture(event.pointerId);
+  }
+}
 controls.addEventListener('pointerdown', move);
 function releaseJump(event) {
-  if (event.target.closest('button')?.dataset.move !== 'up' || verticalVelocity >= 0) return;
+  if (!jumpPointers.delete(event.pointerId) || verticalVelocity >= 0) return;
   // Limit the remaining rise to the short-jump height when released early.
   const remainingRise = Math.max(0, jumpUnit() * settings.tapJump + position.y - jumpOrigin);
   verticalVelocity = -Math.min(-verticalVelocity, Math.sqrt(2 * settings.gravity * remainingRise));
 }
 controls.addEventListener('pointerup', releaseJump);
 controls.addEventListener('pointercancel', releaseJump);
+function releaseDown(event) {
+  if (!downHold || downHold.pointerId !== event.pointerId) return;
+  downHold = null;
+  if (reverseArmed) reverseRemaining = reverseWindowSeconds;
+}
+controls.addEventListener('pointerup', releaseDown);
+controls.addEventListener('pointercancel', releaseDown);
 controls.addEventListener('click', (event) => { if (event.detail === 0) move(event); });
+updateMovementButtons();
 window.addEventListener('resize', render);
 render();
 
 function animate(time) {
   if (lastFrame !== undefined) {
     const seconds = Math.min((time - lastFrame) / 1000, 0.05);
+    if (downHold) {
+      downHold.elapsed += seconds;
+      horizontalSpeed = downHold.speed * Math.max(0, 1 - downHold.elapsed / stopHoldSeconds);
+      if (downHold.elapsed >= stopHoldSeconds) {
+        horizontalSpeed = 0;
+        horizontalDirection = 0;
+        reverseArmed = false;
+        reverseRemaining = 0;
+        downHold = null;
+      }
+    } else if (reverseArmed) {
+      reverseRemaining = Math.max(0, reverseRemaining - seconds);
+      if (!reverseRemaining) reverseArmed = false;
+    }
     const oldSquash = squash;
     squash = Math.max(0, squash - seconds / squashRecoverySeconds);
     const activationBefore = `${buttonPressed}/${platformButtonPressed}/${extraButtons.join('/')}`;
@@ -419,6 +572,7 @@ function animate(time) {
     const oldPlatform = platformRise;
     const oldSecondPlatform = secondPlatformRise;
     const oldGroupRises = platformGroups.map(group => group.rise);
+    const landedCount = landedPlatforms.size;
     if (settings.cameraMode === 'look-ahead' && facingDirection) {
       const desiredScreenX = facingDirection > 0 ? 0.1 : 0.9;
       const desiredCameraX = position.x - desiredScreenX;
@@ -469,7 +623,7 @@ function animate(time) {
         const dimensions = platformDimensions(platform, group);
         const left = 0.25 + dimensions.offset * unitWidth;
         const right = left + dimensions.width * unitWidth;
-        extraPlatforms.push({ left, right, top, bottom, oldTop });
+        extraPlatforms.push({ left, right, top, bottom, oldTop, platform });
         if (group.button !== undefined && j === (group.buttonPlatform ?? group.platforms.length - 1)) {
           const buttonLeft = left + (dimensions.width * unitWidth - buttonWidth) / 2;
           extraButtonGeometry.push({ index: group.button, left: buttonLeft, right: buttonLeft + buttonWidth,
@@ -491,12 +645,13 @@ function animate(time) {
       verticalVelocity = Math.min(0, verticalVelocity);
     }
     const oldX = position.x;
-    if (horizontalDirection) {
+    if (horizontalDirection && !downHold) {
       horizontalSpeed = Math.max(settings.startingSpeed, horizontalSpeed) + settings.acceleration * seconds;
     }
     const intendedX = oldX + horizontalDirection * horizontalSpeed * seconds;
     let nextX = intendedX;
     let collided = false;
+    if (solidObjectCollision) {
     if (!buttonPressed && position.y > obstacleTop + 1e-9) {
       if (oldX + playerWidth <= groundButtonX && nextX + playerWidth > groundButtonX) {
         nextX = groundButtonX - playerWidth;
@@ -559,9 +714,17 @@ function animate(time) {
         collided = true;
       }
     }
+    }
     if (collided) {
+      blockedDirection = horizontalDirection;
+      wallJumpReady = false;
+      wallAdjacent = true;
       horizontalSpeed = 0;
       horizontalDirection = 0;
+      reverseArmed = false;
+      reverseRemaining = 0;
+      downHold = null;
+      updateMovementButtons();
     }
     position.x = nextX;
     // Once the player reaches the forward half, keep pace while the
@@ -591,7 +754,8 @@ function animate(time) {
       .filter(platform => position.x + playerWidth > platform.left && position.x < platform.right &&
         previousY <= platform.top + 1e-9 && position.y >= platform.top && verticalVelocity >= 0)
       .sort((a, b) => a.top - b.top)[0];
-    // The undersides of raised platforms are solid too.
+    // Solid undersides can be restored with the same experiment flag.
+    if (solidObjectCollision) {
     for (const platform of extraPlatforms) {
       if (position.x + playerWidth > platform.left && position.x < platform.right && verticalVelocity < 0 &&
           previousY - playerHeight >= platform.bottom - 1e-9 && position.y - playerHeight < platform.bottom) {
@@ -609,15 +773,21 @@ function animate(time) {
       position.y = platformBottom + playerHeight;
       verticalVelocity = 0;
     }
+    }
+    const overSecond = secondPlatformRise > 0 && position.x + playerWidth > secondLeft && position.x < secondRight;
+    const overPlatform = platformRise > 0 && position.x + playerWidth > platformLeft && position.x < platformRight;
     if (landedExtra) {
+      landedPlatforms.add(landedExtra.platform);
       position.y = landedExtra.top;
       verticalVelocity = 0;
       grounded = true;
     } else if (overSecond && previousY <= secondTop + 1e-9 && position.y >= secondTop && verticalVelocity >= 0) {
+      landedPlatforms.add('second');
       position.y = secondTop;
       verticalVelocity = 0;
       grounded = true;
     } else if (overPlatform && previousY <= platformTop + 1e-9 && position.y >= platformTop && verticalVelocity >= 0) {
+      landedPlatforms.add('first');
       position.y = platformTop;
       verticalVelocity = 0;
       grounded = true;
@@ -626,6 +796,25 @@ function animate(time) {
       verticalVelocity = 0;
       grounded = true;
     }
+    // Clear the remembered wall when the obstacle moves, disappears, or the
+    // player falls past its side. A later press should then move normally.
+    if (blockedDirection) {
+      const nearSide = (left, right) => blockedDirection > 0
+        ? Math.abs(position.x + playerWidth - left) < 1e-8
+        : Math.abs(position.x - right) < 1e-8;
+      const touches = (left, right, top, bottom, vertical) => nearSide(left, right) &&
+        (!vertical || (position.y > top + 1e-9 && position.y - playerHeight < bottom - 1e-9));
+      const touching = vertical => (!buttonPressed && touches(groundButtonX, groundButtonX + buttonWidth, obstacleTop, 0, vertical)) ||
+        (platformRise > 0 && !platformButtonPressed && touches(platformButtonLeft, platformButtonLeft + buttonWidth, platformButtonTop, platformTop, vertical)) ||
+        (platformRise > 0 && touches(platformLeft, platformRight, platformTop, platformBottom, vertical)) ||
+        (secondPlatformRise > 0 && touches(secondLeft, secondRight, secondTop, secondBottom, vertical)) ||
+        extraButtonGeometry.some(button => !extraButtons[button.index] && touches(button.left, button.right, button.top, button.base, vertical)) ||
+        extraPlatforms.some(platform => touches(platform.left, platform.right, platform.top, platform.bottom, vertical));
+      wallAdjacent = touching(true);
+      if (!touching(grounded)) { blockedDirection = 0; wallJumpReady = false; wallAdjacent = false; }
+    }
+    if (grounded) wallJumpReady = false;
+    updateMovementButtons();
     // The slider is the resting position. Speed nudges the live pivot toward
     // the direction of travel, easing through pivots and returning on a stop.
     const desiredPivot = settings.projectionMode === 'pivot'
@@ -635,7 +824,7 @@ function animate(time) {
     pivotShift += (targetShift - pivotShift) * (1 - Math.exp(-8 * seconds));
     if (Math.abs(targetShift - pivotShift) < 1e-5) pivotShift = targetShift;
     if (activationBefore !== `${buttonPressed}/${platformButtonPressed}/${extraButtons.join('/')}`) updateOpenLevelMap();
-    if (squash !== oldSquash || position.x !== oldX || position.y !== oldY || platformRise !== oldPlatform || secondPlatformRise !== oldSecondPlatform || platformGroups.some((group, i) => group.rise !== oldGroupRises[i]) || Math.abs(cameraX - oldCamera) > 1e-7 || pivotShift !== oldPivotShift) render();
+    if (landedPlatforms.size !== landedCount || squash !== oldSquash || position.x !== oldX || position.y !== oldY || platformRise !== oldPlatform || secondPlatformRise !== oldSecondPlatform || platformGroups.some((group, i) => group.rise !== oldGroupRises[i]) || Math.abs(cameraX - oldCamera) > 1e-7 || pivotShift !== oldPivotShift) render();
   }
   lastFrame = time;
   requestAnimationFrame(animate);
@@ -645,6 +834,9 @@ requestAnimationFrame(animate);
 
 // Settings are validated before applying so unfinished input cannot break play.
 const settingsSections = [
+  ['Clouds', [
+    ['Cloud density', 'cloudDensity', 'fraction', 0, 1, 0.05, 'Controls how many cloud clusters appear; zero hides clouds.'],
+  ]],
   ['Player movement', [
     ['Starting speed', 'startingSpeed', 'widths/s', 0, 1, 0.01, 'Minimum horizontal speed on starting or after a collision.'],
     ['Acceleration', 'acceleration', 'widths/s²', 0, 2, 0.01, 'Increase in horizontal speed per second; there is no speed cap.'],
@@ -658,16 +850,6 @@ const settingsSections = [
   ['World and objects', [
     ['Unit width limit', 'unitWidth', 'screen widths', 0.005, 0.15, 0.001, 'The world unit cannot exceed this fraction of the canvas width.'],
     ['Unit height limit', 'unitHeight', 'screen heights', 0.005, 0.15, 0.001, 'The world unit cannot exceed this fraction of the canvas height; the smaller limit is used.'],
-    ['Button width', 'buttonWidth', 'units', 0.1, 10, 0.1, 'Width of both raised buttons.'],
-    ['Button height', 'buttonHeight', 'units', 0.05, 5, 0.05, 'Height of both raised buttons.'],
-    ['Group 1 platform right edge', 'firstRight', 'units', -500, 500, 0.5, 'Position of the Group 1 platform right edge relative to the starting point.'],
-    ['Ground button position', 'groundButtonOffset', 'screen widths', -3, 3, 0.05, 'Position of the ground button relative to the starting point.'],
-    ['Group 1 platform width', 'firstWidth', 'units', 1, 60, 1, 'Width of the Group 1 platform; its right edge stays fixed.'],
-    ['Group 1 platform height', 'firstHeight', 'units', 0.1, 20, 0.1, 'Height of the Group 1 platform when fully raised.'],
-    ['Group 1 platform lift', 'firstLift', 'units', 0, 20, 0.5, 'Ground clearance beneath the Group 1 platform.'],
-    ['Group 2 platform width', 'secondWidth', 'units', 1, 60, 1, 'Width of the Group 2 platform.'],
-    ['Group 2 platform height', 'secondHeight', 'units', 0.1, 20, 0.1, 'Height of the Group 2 platform.'],
-    ['Group 2 platform lift', 'clearance', 'units', 0, 20, 0.1, 'Ground clearance under the Group 2 platform.'],
     ['Platform rise speed', 'riseSpeed', 'per second', 0.01, 10, 0.1, 'How quickly either platform completes its rise.'],
     ['Ruler spacing', 'rulerInterval', 'units', 0.25, 20, 0.25, 'Distance between adjacent ruler marks.'],
     ['Major ruler interval', 'rulerMajorEvery', 'marks', 1, 50, 1, 'Every this many marks is longer and thicker.'],
@@ -713,6 +895,17 @@ opacitySlider.addEventListener('input', () => {
 });
 let savedSettings = {};
 try { savedSettings = JSON.parse(localStorage.getItem('latch-settings') || '{}') || {}; } catch { /* Storage can be unavailable. */ }
+// Geometry is edited in the Level tab, but continues to live in settings for
+// compatibility with existing browser and server saves.
+const levelGeometryRanges = {
+  buttonWidth: [0.1, 10], buttonHeight: [0.05, 5], firstRight: [-500, 500],
+  groundButtonOffset: [-3, 3], firstWidth: [1, 60], firstHeight: [0.1, 20],
+  firstLift: [0, 20], secondWidth: [1, 60], secondHeight: [0.1, 20], clearance: [0, 20],
+};
+for (const [key, [min, max]] of Object.entries(levelGeometryRanges)) {
+  const value = savedSettings[key];
+  if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) settings[key] = value;
+}
 // Needed once to preserve the old relative layout during migration.
 if (typeof savedSettings.platformGap === 'number' && Number.isFinite(savedSettings.platformGap) && savedSettings.platformGap >= 3 && savedSettings.platformGap <= 40) settings.platformGap = savedSettings.platformGap;
 function saveSettings() {
@@ -861,6 +1054,29 @@ if (legacyGeometry) {
   }
   legacyGeometry = false;
 }
+// Apply the requested Group 3 revision only to the exact layout David sent.
+// Other browser layouts, including subsequent edits, remain untouched.
+const sentGroupGeometry = [
+  [[8, 17, 1, 0], [-26, 20, 2, 0], [-44, 8, 1, 0], [44, 16, 2, 0]],
+  [[-21, 8, 2, 2], [-84, 19, 1, 3], [-103, 13, 2, 0], [60, 20, 1, 0]],
+  [[17, 10, 1, 8], [44, 11, 2, 8], [34, 9, 1, 8], [47, 12, 2, 8]],
+];
+const sameGeometry = (group, expected) => group.platforms.length === expected.length &&
+  group.platforms.every((p, i) => [p.offset, p.width, p.thickness, p.elevation].every((value, j) => value === expected[i][j]));
+if (independentSecondX === 33 && settings.firstRight === -48 && settings.firstWidth === 12 &&
+    settings.firstHeight === 2 && settings.firstLift === 0 && settings.secondWidth === 8 &&
+    settings.secondHeight === 1 && settings.clearance === 3 && platformGroups[2].trigger === 0 &&
+    (platformGroups[2].buttonPlatform ?? 3) === 3 &&
+    sentGroupGeometry.every((geometry, i) => sameGeometry(platformGroups[i], geometry))) {
+  platformGroups[2].platforms = [
+    { offset: 55, width: 19, thickness: 1, elevation: 4 },
+    { offset: 12, width: 18, thickness: 1, elevation: 6 },
+    { offset: -8, width: 18, thickness: 2, elevation: 4 },
+    { offset: -38, width: 28, thickness: 1, elevation: 4 },
+    { offset: -98, width: 13, thickness: 1, elevation: 4 },
+  ];
+  platformGroups[2].buttonPlatform = 4;
+}
 // The two milestone buttons cannot depend on themselves or later buttons.
 platformGroups[0].trigger = 'ground';
 if (!['ground', 'first'].includes(platformGroups[1].trigger)) platformGroups[1].trigger = 'first';
@@ -884,7 +1100,7 @@ const stageLabels = new Map([
   ['ground', 'Ground button'], ['first', 'Group 1 button'],
   [0, 'Group 2 button'], [1, 'Group 3 button'], [2, 'Group 4 button'],
 ]);
-const stageColors = ['#ad405b', '#bc6681', '#7a526e', '#a65b42', '#6d778f'];
+const stageColors = ['#ad405b', '#bc6681', landedPlatformColor, '#a65b42', '#6d778f'];
 let groupSections = [];
 
 function saveLevel() {
@@ -1293,6 +1509,13 @@ recoverButton.addEventListener('click', () => {
   }
   position.x = 0.25 + x * unit / width;
   position.y = 0; horizontalSpeed = 0; horizontalDirection = 0; verticalVelocity = 0; grounded = true;
+  reverseArmed = false;
+  reverseRemaining = 0;
+  downHold = null;
+  blockedDirection = 0;
+  wallJumpReady = false;
+  wallAdjacent = false;
+  updateMovementButtons();
   render();
 });
 
